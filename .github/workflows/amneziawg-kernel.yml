@@ -63,6 +63,44 @@ on:
         required: false
         default: ""
         type: string
+  workflow_call:
+    inputs:
+      operation:
+        required: false
+        default: "build"
+        type: string
+      dockerfile:
+        required: false
+        default: "Dockerfile.vds-kern"
+        type: string
+      base_image:
+        required: false
+        default: "quay.io/centos/centos:stream10"
+        type: string
+      build_platforms:
+        required: false
+        default: "linux/amd64"
+        type: string
+      image_name:
+        required: false
+        default: "amneziawg-kernel-centos10"
+        type: string
+      width_kernel:
+        required: false
+        default: ""
+        type: string
+      width_dkms:
+        required: false
+        default: true
+        type: boolean
+      width_base_packages:
+        required: false
+        default: "gcc make git tar gzip which curl wget libmnl-devel pkgconf python3 python3-pip"
+        type: string
+      delete_tags:
+        required: false
+        default: ""
+        type: string
 
 jobs:
   build-and-push:
@@ -91,11 +129,15 @@ jobs:
           set -euo pipefail
 
           repo_lc="$(printf '%s' "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
-          if [[ "${KERNEL_VER}" = "false" ]]; then
+          if [[ -z "${KERNEL_VER}" || "${KERNEL_VER}" = "false" ]]; then
             image="ghcr.io/${repo_lc}/${CI_IMAGE_NAME}"
           else
-            image="ghcr.io/${repo_lc}/${CI_IMAGE_NAME}-${KERNEL_VER}"
-          fi 
+            # Имя пакета GHCR ограничено [a-z0-9._-]: приводим версию к безопасному виду.
+            kernel_tag="$(printf '%s' "${KERNEL_VER}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-')"
+            image="ghcr.io/${repo_lc}/${CI_IMAGE_NAME}-${kernel_tag}"
+          fi
+          # Пакет GHCR — это фактическое имя образа (со суффиксом версии ядра, если он есть).
+          pkg_image="${image##*/}"
 
           next_tag() {
             local t="$1"
@@ -125,11 +167,11 @@ jobs:
             base_numeric_tag="v0.0.0"
           fi
 
-          # Пакет GHCR принадлежит либо организации, либо пользователю:
+          # Пакет принадлежит либо организации, либо пользователю:
           # /users/{owner}/packages/... для организации всегда отдаёт 404.
           owner_lc="$(printf '%s' "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
           repo_name_lc="$(printf '%s' "${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]')"
-          package_name="${repo_name_lc}/${CI_IMAGE_NAME}"
+          package_name="${repo_name_lc}/${pkg_image}"
           package_name_enc="${package_name//\//%2F}"
 
           existing_tags=""
@@ -202,6 +244,8 @@ jobs:
           tags: |
             ${{ steps.meta.outputs.image_ref }}
             ${{ steps.meta.outputs.image_ref_sha }}
+          annotations: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
       - name: Push latest/lts tags
         shell: bash
@@ -283,10 +327,10 @@ jobs:
       - name: Delete requested tags from GHCR package
         shell: bash
         env:
-          # PAT владельца пакета (read:packages, delete:packages) либо штатный GITHUB_TOKEN.
-          GH_TOKEN: ${{ secrets.amsternl || github.token }}
+          GH_TOKEN: ${{ github.token }}
           DELETE_TAGS: ${{ inputs.delete_tags }}
           CI_IMAGE_NAME: ${{ inputs.image_name }}
+          KERNEL_VER: ${{ inputs.width_kernel }}
         run: |
           set -euo pipefail
 
@@ -296,9 +340,17 @@ jobs:
             exit 1
           fi
 
+          # В delete можно передать как базовое имя (amneziawg-kernel-centos10),
+          # так и полное имя пакета с суффиксом ядра — оба варианта работают.
+          pkg_image="${CI_IMAGE_NAME}"
+          if [[ -n "${KERNEL_VER}" && "${KERNEL_VER}" != "false" ]]; then
+            kernel_tag="$(printf '%s' "${KERNEL_VER}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-')"
+            pkg_image="${CI_IMAGE_NAME}-${kernel_tag}"
+          fi
+
           owner_lc="$(printf '%s' "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
           repo_name_lc="$(printf '%s' "${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]')"
-          package_name="${repo_name_lc}/${CI_IMAGE_NAME}"
+          package_name="${repo_name_lc}/${pkg_image}"
           package_name_enc="${package_name//\//%2F}"
 
           # Пакет может принадлежать организации или пользователю.
