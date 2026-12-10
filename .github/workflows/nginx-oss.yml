@@ -1,8 +1,8 @@
 name: Nginx oss custom CI Images
 
 permissions:
-  contents: write
-  packages: read
+  contents: read
+  packages: write
 
 on:
   workflow_dispatch:
