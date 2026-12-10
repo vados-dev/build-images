@@ -2,7 +2,7 @@ name: Build CI Images for rpm-builds
 
 permissions:
   contents: read
-  packages: write
+  packages: read
 
 on:
   workflow_dispatch:
