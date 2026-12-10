@@ -1,0 +1,54 @@
+name: build-images
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: 'Какой образ собрать'
+        required: true
+        default: "rpm"
+        type: choice
+        options:
+          - vds-kern
+          - rpm
+          - oss
+
+jobs:
+  pick:
+    runs-on: ubuntu-24.04
+    outputs:
+      image: ${{ steps.detect.outputs.image }}
+    steps:
+      - id: detect
+        env:
+          CHOSEN: ${{ inputs.image }}
+        run: |
+          if [ -n "$CHOSEN" ]; then
+            echo "image=$CHOSEN" >> "$GITHUB_OUTPUT"
+          else
+            case "${GITHUB_REF_NAME}" in
+              master)               echo "image=vds-kern" >> "$GITHUB_OUTPUT" ;;
+              rpm-builds)           echo "image=rpm"      >> "$GITHUB_OUTPUT" ;;
+              nginx-custom-builder) echo "image=oss"      >> "$GITHUB_OUTPUT" ;;
+            esac
+          fi
+
+  build-kern:
+    needs: pick
+    if: needs.pick.outputs.image == 'vds-kern'
+    uses: ./.github/workflows/amneziawg-kernel.yml
+    secrets: inherit
+
+  build-rpm:
+    needs: pick
+    if: needs.pick.outputs.image == 'rpm'
+    uses: ./.github/workflows/rpm-images.yml
+    with:
+      operation: build
+    secrets: inherit
+
+  build-oss:
+    needs: pick
+    if: needs.pick.outputs.image == 'oss'
+    uses: ./.github/workflows/nginx-oss.yml
+    secrets: inherit

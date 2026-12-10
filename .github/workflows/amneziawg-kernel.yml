@@ -23,10 +23,10 @@ on:
       dockerfile:
         description: "Dockerfile in location docker/ci-images/"
         required: true
-        default: "Dockerfile.new"
+        default: "Dockerfile.vds-kern"
         type: choice
         options:
-          - Dockerfile.new
+          - Dockerfile.vds-kern
           - Dockerfile.ci
       base_image:
         description: "Base image (passed to Dockerfile as CI_BASE_IMAGE)"
