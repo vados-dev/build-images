@@ -96,8 +96,8 @@ jobs:
 
           if [[ "${BASE_IMAGE}" == "all" ]]; then
             matrix="$(jq -nc '{include: [
-              {base_image: "quay.io/centos/centos:stream10", image_name: "centos-10"},
-              {base_image: "quay.io/almalinuxorg/almalinux:10", image_name: "almalinux-10"}
+              {base_image: "quay.io/centos/centos:stream10", image_name: "rpm-centos-10"},
+              {base_image: "quay.io/almalinuxorg/almalinux:10", image_name: "rpm-almalinux-10"}
             ]}')"
           else
             base="${BASE_IMAGE}"
@@ -264,29 +264,27 @@ jobs:
             echo "- image ref: \`${{ steps.meta.outputs.image_ref }}\`"
           } >> "${GITHUB_STEP_SUMMARY}"
 
-  prune-images:
-    if: ${{ inputs.operation == 'build' }}
-    needs: [resolve-build, build-and-push]
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJson(needs.resolve-build.outputs.matrix) }}
-    steps:
+
       - name: Prune old image versions
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           KEEP_NEWEST: "3"
-          OWNER_TYPE: ${{ needs.build-and-push.outputs.owner_type }}
           CI_IMAGE_NAME: ${{ matrix.image_name }}
         run: |
           set -euo pipefail
+          if gh api "orgs/${GITHUB_REPOSITORY_OWNER}" >/dev/null 2>&1; then
+            owner_type="orgs"
+          else
+            owner_type="users"
+          fi
+
           repo_name="${GITHUB_REPOSITORY#*/}"
           package_name="${repo_name}/${CI_IMAGE_NAME}"
           package_name_enc="${package_name//\//%2F}"
 
           versions_json="$(gh api --paginate -H "Accept: application/vnd.github+json" \
-            "/${OWNER_TYPE}/${GITHUB_REPOSITORY_OWNER}/packages/container/${package_name_enc}/versions")"
+            "/${owner_type}/${GITHUB_REPOSITORY_OWNER}/packages/container/${package_name_enc}/versions")"
 
           # Защищаем только latest/lts (вечные указатели).
           # Числовые v-теги и sha — обычные версии: из них храним KEEP_NEWEST новейших.
@@ -343,7 +341,7 @@ jobs:
           repo_name="${GITHUB_REPOSITORY#*/}"
 
           if [[ "${IMAGE_NAME}" == "all" || -z "${IMAGE_NAME}" ]]; then
-            image_list="centos-10 almalinux-10"
+            image_list="rpm-centos-10 rpm-almalinux-10"
           else
             image_list="${IMAGE_NAME}"
           fi
