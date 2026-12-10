@@ -77,8 +77,8 @@ jobs:
           set -euo pipefail
           map_image_name() {
             case "$1" in
-              *centos:stream10*)  echo "centos-10" ;;
-              *almalinux:10*)     echo "almalinux-10" ;;
+              *centos:stream10*)  echo "rpm-centos-10" ;;
+              *almalinux:10*)     echo "rpm-almalinux-10" ;;
               *)                  echo "" ;;
             esac
           }
