@@ -1,7 +1,7 @@
 name: Build CI Images for rpm-builds
 
 permissions:
-  contents: read
+  contents: write
   packages: read
 
 on:
